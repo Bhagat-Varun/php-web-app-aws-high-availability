@@ -71,6 +71,7 @@ Open **Systems Manager → Parameter Store → Create parameter** and create the
 | `/php-student-app/db/user` | Standard | String | `phpadmin` |
 | `/php-student-app/db/password` | Standard | **SecureString** | Your master password from Step 2 |
 | `/php-student-app/s3/bucket` | Standard | String | Bucket name created in Step 4 |
+| `/php-student-app/app/admin-password` | Standard | String | Demo app login password for user `admin` (change for real deployments) |
 
 > Use the default KMS key `alias/aws/ssm` for the SecureString. The EC2 IAM role in Step 5 gets `ssm:GetParameter` + `kms:Decrypt` for that key.
 > **Automation note:** CloudFormation intentionally cannot create `SecureString` parameters, so the optional template `infra/phase2-data-iam.yaml` creates the five String parameters and you create this one via Console or `powershell -File scripts/store-db-password.ps1 -Password '<your-password>'`.
@@ -141,11 +142,21 @@ Open **Systems Manager → Parameter Store → Create parameter** and create the
       "Resource": "arn:aws:s3:::<YOUR-BUCKET-NAME>/uploads/*"
     },
     {
+      "Sid": "ReadAppBundle",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": [
+        "arn:aws:s3:::<YOUR-BUCKET-NAME>/app/*",
+        "arn:aws:s3:::<YOUR-BUCKET-NAME>/scripts/*",
+        "arn:aws:s3:::<YOUR-BUCKET-NAME>/db/*"
+      ]
+    },
+    {
       "Sid": "ListStudentBucket",
       "Effect": "Allow",
       "Action": ["s3:ListBucket"],
       "Resource": "arn:aws:s3:::<YOUR-BUCKET-NAME>",
-      "Condition": { "StringLike": { "s3:prefix": "uploads/*" } }
+      "Condition": { "StringLike": { "s3:prefix": ["uploads/*", "app/*", "scripts/*", "db/*"] } }
     },
     {
       "Sid": "CloudWatchLogs",

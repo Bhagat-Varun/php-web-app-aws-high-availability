@@ -59,13 +59,13 @@ $trust = ParsePolicy $role.AssumeRolePolicyDocument
 Assert ($trust.Statement[0].Principal.Service -eq 'ec2.amazonaws.com') 'IAM role trusts EC2 service'
 $inline = ParsePolicy (aws iam get-role-policy --role-name php-app-ec2-role --policy-name php-app-least-privilege --query 'PolicyDocument' --output json | ConvertFrom-Json)
 $sids = $inline.Statement | Select-Object -ExpandProperty Sid
-Assert ($sids -contains 'ReadAppConfig' -and $sids -contains 'StudentImagesObjectAccess' -and $sids -contains 'DecryptDbPassword') 'Inline policy includes SSM, KMS and scoped S3 access'
+Assert ($sids -contains 'ReadAppConfig' -and $sids -contains 'StudentImagesObjectAccess' -and $sids -contains 'ReadAppBundle' -and $sids -contains 'DecryptDbPassword') 'Inline policy includes SSM, KMS and scoped S3 access'
 $imgRes = ($inline.Statement | Where-Object { $_.Sid -eq 'StudentImagesObjectAccess' }).Resource
 Assert ($imgRes -like "arn:aws:s3:::$bucket/uploads/*") 'S3 permissions are scoped to uploads/* in the app bucket only'
 $profile = aws iam get-instance-profile --instance-profile-name php-app-instance-profile --query 'InstanceProfile' --output json | ConvertFrom-Json
 Assert ($profile.Roles[0].RoleName -eq 'php-app-ec2-role') 'Instance profile contains php-app-ec2-role'
 
-$paramNames = @("$prefix/db/host", "$prefix/db/port", "$prefix/db/name", "$prefix/db/user", "$prefix/db/password", "$prefix/s3/bucket")
+$paramNames = @("$prefix/db/host", "$prefix/db/port", "$prefix/db/name", "$prefix/db/user", "$prefix/db/password", "$prefix/s3/bucket", "$prefix/app/admin-password")
 foreach ($p in $paramNames) {
     $meta = aws ssm describe-parameters --parameter-filters "Key=Name,Values=$p,Option=Equals" --region $Region --query 'Parameters[0]' --output json | ConvertFrom-Json
     Assert ($null -ne $meta -and $meta.Name -eq $p) "SSM parameter exists: $p"

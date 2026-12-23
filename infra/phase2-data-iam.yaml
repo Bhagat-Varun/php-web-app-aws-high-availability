@@ -36,6 +36,12 @@ Parameters:
     AllowedValues: [db.t4g.micro, db.t4g.small, db.t3.micro, db.t3.small]
     Description: Multi-AZ supported burstable instance class
 
+  StorageType:
+    Type: String
+    Default: gp3
+    AllowedValues: [gp3, gp2]
+    Description: gp3 is preferred; gp2 can help if a specific AZ lacks gp3 capacity
+
   DBName:
     Type: String
     Default: studentapp
@@ -57,6 +63,13 @@ Parameters:
   ParameterPrefix:
     Type: String
     Default: /php-student-app
+
+  AdminPassword:
+    Type: String
+    Default: Student@123
+    NoEcho: true
+    MinLength: 8
+    Description: Demo app login password for user 'admin' (change for real deployments)
 
 Resources:
   # ---------------------------------------------------------------------------
@@ -92,7 +105,7 @@ Resources:
       MasterUsername: !Ref DBUsername
       MasterUserPassword: !Ref DBPassword
       AllocatedStorage: '20'
-      StorageType: gp3
+      StorageType: !Ref StorageType
       StorageEncrypted: true
       MultiAZ: true
       PubliclyAccessible: false
@@ -220,6 +233,17 @@ Resources:
         Project: php-student-app
         Environment: !Ref Environment
 
+  ParamAdminPassword:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '${ParameterPrefix}/app/admin-password'
+      Type: String
+      Value: !Ref AdminPassword
+      Description: Demo application login password for user admin
+      Tags:
+        Project: php-student-app
+        Environment: !Ref Environment
+
   # ---------------------------------------------------------------------------
   # Least-privilege IAM role + Instance Profile for EC2
   # ---------------------------------------------------------------------------
@@ -263,13 +287,24 @@ Resources:
                   - s3:GetObject
                   - s3:DeleteObject
                 Resource: !Sub '${ImageBucket.Arn}/uploads/*'
+              - Sid: ReadAppBundle
+                Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub '${ImageBucket.Arn}/app/*'
+                  - !Sub '${ImageBucket.Arn}/scripts/*'
+                  - !Sub '${ImageBucket.Arn}/db/*'
               - Sid: ListStudentBucket
                 Effect: Allow
                 Action: s3:ListBucket
                 Resource: !GetAtt ImageBucket.Arn
                 Condition:
                   StringLike:
-                    s3:prefix: 'uploads/*'
+                    s3:prefix:
+                      - 'uploads/*'
+                      - 'app/*'
+                      - 'scripts/*'
+                      - 'db/*'
               - Sid: CloudWatchLogs
                 Effect: Allow
                 Action:
