@@ -3,6 +3,8 @@
 *.pem
 *.key
 secrets/
+scripts/user-data.sh
+scripts/user-data.base64.txt
 
 # PHP / editor artifacts
 vendor/
