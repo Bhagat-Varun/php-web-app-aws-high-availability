@@ -1,0 +1,55 @@
+flowchart TB
+    Users["Users / Browser<br/>HTTP :80"]
+
+    subgraph VPC["VPC 10.0.0.0/16 - ap-south-1 (Mumbai), 2 Availability Zones"]
+        IGW["Internet Gateway"]
+
+        subgraph AZ1["Availability Zone ap-south-1a"]
+            subgraph Pub1["Public Subnet 10.0.1.0/24"]
+                ALB["Application Load Balancer<br/>health check: /health.php<br/>sg-alb"]
+                NAT1["NAT Gateway 1 + EIP"]
+            end
+            subgraph Priv1["Private Subnet 10.0.11.0/24"]
+                EC2A["EC2 #1 - AL2023, Apache, PHP 8<br/>Launch Template + Instance Profile<br/>sg-app"]
+                RDSPrimary["RDS MySQL Primary<br/>Multi-AZ, encrypted<br/>sg-rds"]
+            end
+        end
+
+        subgraph AZ2["Availability Zone ap-south-1b"]
+            subgraph Pub2["Public Subnet 10.0.2.0/24"]
+                NAT2["NAT Gateway 2 + EIP"]
+            end
+            subgraph Priv2["Private Subnet 10.0.12.0/24"]
+                EC2B["EC2 #2..#4 - ASG min 2 / desired 2 / max 4<br/>Launch Template + Instance Profile<br/>sg-app"]
+                RDSStandby["RDS MySQL Standby<br/>synchronous replica"]
+            end
+        end
+
+        S3EP["S3 Gateway VPC Endpoint"]
+        ASG["Auto Scaling Group<br/>CPU target 60%"]
+    end
+
+    S3[("S3 Bucket<br/>student-images<br/>IAM role only, no keys")]
+    SSM[("SSM Parameter Store<br/>DB host / user / password")]
+    CW["CloudWatch<br/>logs, metrics, alarms"]
+
+    Users -->|":80"| IGW
+    IGW --> ALB
+    ALB -->|"sg-alb -> sg-app :80"| EC2A
+    ALB -->|"sg-alb -> sg-app :80"| EC2B
+    ASG -.-> EC2A
+    ASG -.-> EC2B
+    EC2A -->|"sg-app -> sg-rds :3306"| RDSPrimary
+    EC2B -->|"sg-app -> sg-rds :3306"| RDSPrimary
+    RDSPrimary -.->|"synchronous replication"| RDSStandby
+    EC2A -->|"HTTPS via VPC endpoint"| S3EP
+    EC2B -->|"HTTPS via VPC endpoint"| S3EP
+    S3EP --> S3
+    EC2A -->|"HTTPS"| SSM
+    EC2B -->|"HTTPS"| SSM
+    EC2A -->|"logs/metrics"| CW
+    EC2B -->|"logs/metrics"| CW
+    EC2A --> NAT1
+    EC2B --> NAT2
+    NAT1 --> IGW
+    NAT2 --> IGW
