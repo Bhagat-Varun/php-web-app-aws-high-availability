@@ -40,6 +40,13 @@ Parameters:
   TargetCPU:
     Type: Number
     Default: 60
+  TargetGroupArn:
+    Type: String
+    Default: ''
+    Description: Optional ALB Target Group ARN from Phase 4; enables ELB health checks
+
+Conditions:
+  HasTargetGroup: !Not [!Equals [!Ref TargetGroupArn, '']]
 
 Resources:
   LaunchTemplate:
@@ -101,7 +108,8 @@ Resources:
       VPCZoneIdentifier:
         - !Ref PrivateSubnet1Id
         - !Ref PrivateSubnet2Id
-      HealthCheckType: EC2
+      TargetGroupARNs: !If [HasTargetGroup, [!Ref TargetGroupArn], !Ref 'AWS::NoValue']
+      HealthCheckType: !If [HasTargetGroup, ELB, EC2]
       HealthCheckGracePeriod: 240
       Cooldown: 180
       Tags:
