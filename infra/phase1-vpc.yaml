@@ -1,0 +1,420 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Phase 1 - Highly Available PHP Student App networking:
+  VPC in 2 AZs, 2 public + 2 private subnets, IGW, 2 NAT Gateways,
+  route tables, S3 Gateway VPC Endpoint and chained security groups.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, staging, prod]
+    Description: Environment tag value applied to all resources
+
+  VpcCidr:
+    Type: String
+    Default: 10.0.0.0/16
+
+  PublicSubnet1Cidr:
+    Type: String
+    Default: 10.0.1.0/24
+
+  PublicSubnet2Cidr:
+    Type: String
+    Default: 10.0.2.0/24
+
+  PrivateSubnet1Cidr:
+    Type: String
+    Default: 10.0.11.0/24
+
+  PrivateSubnet2Cidr:
+    Type: String
+    Default: 10.0.12.0/24
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # VPC + Internet Gateway
+  # ---------------------------------------------------------------------------
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      InstanceTenancy: default
+      Tags:
+        - Key: Name
+          Value: php-app-vpc
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  IGW:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: php-app-igw
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  AttachIGW:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VPC
+      InternetGatewayId: !Ref IGW
+
+  # ---------------------------------------------------------------------------
+  # Subnets (2 public + 2 private across 2 AZs)
+  # ---------------------------------------------------------------------------
+  PublicSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: !Ref PublicSubnet1Cidr
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: public-1a
+        - Key: Tier
+          Value: public
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  PublicSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: !Ref PublicSubnet2Cidr
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: public-1b
+        - Key: Tier
+          Value: public
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  PrivateSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: !Ref PrivateSubnet1Cidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: private-1a
+        - Key: Tier
+          Value: private
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  PrivateSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: !Ref PrivateSubnet2Cidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: private-1b
+        - Key: Tier
+          Value: private
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ---------------------------------------------------------------------------
+  # NAT Gateways (one per AZ for AZ-independent outbound internet)
+  # ---------------------------------------------------------------------------
+  EIPNat1:
+    Type: AWS::EC2::EIP
+    DependsOn: AttachIGW
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: eip-nat-1a
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  EIPNat2:
+    Type: AWS::EC2::EIP
+    DependsOn: AttachIGW
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: eip-nat-1b
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  NATGateway1:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt EIPNat1.AllocationId
+      SubnetId: !Ref PublicSubnet1
+      Tags:
+        - Key: Name
+          Value: nat-1a
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  NATGateway2:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt EIPNat2.AllocationId
+      SubnetId: !Ref PublicSubnet2
+      Tags:
+        - Key: Name
+          Value: nat-1b
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ---------------------------------------------------------------------------
+  # Route Tables
+  # ---------------------------------------------------------------------------
+  RTPublic:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+      Tags:
+        - Key: Name
+          Value: rt-public
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: AttachIGW
+    Properties:
+      RouteTableId: !Ref RTPublic
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref IGW
+
+  RTPublicAssoc1:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet1
+      RouteTableId: !Ref RTPublic
+
+  RTPublicAssoc2:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet2
+      RouteTableId: !Ref RTPublic
+
+  RTPrivate1:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+      Tags:
+        - Key: Name
+          Value: rt-private-1a
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  PrivateDefaultRoute1:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref RTPrivate1
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NATGateway1
+
+  RTPrivate1Assoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnet1
+      RouteTableId: !Ref RTPrivate1
+
+  RTPrivate2:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+      Tags:
+        - Key: Name
+          Value: rt-private-1b
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  PrivateDefaultRoute2:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref RTPrivate2
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NATGateway2
+
+  RTPrivate2Assoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnet2
+      RouteTableId: !Ref RTPrivate2
+
+  # ---------------------------------------------------------------------------
+  # S3 Gateway VPC Endpoint (private, free, keeps image uploads off NAT)
+  # ---------------------------------------------------------------------------
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref VPC
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.s3'
+      VpcEndpointType: Gateway
+      RouteTableIds:
+        - !Ref RTPublic
+        - !Ref RTPrivate1
+        - !Ref RTPrivate2
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: '*'
+            Action:
+              - s3:GetObject
+              - s3:PutObject
+              - s3:DeleteObject
+              - s3:ListBucket
+            Resource:
+              - '*'
+      Tags:
+        - Key: Name
+          Value: s3-gateway-endpoint
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ---------------------------------------------------------------------------
+  # Security Groups: ALB -> EC2 -> RDS
+  # ---------------------------------------------------------------------------
+  SGALB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTP from internet to ALB
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: Public HTTP traffic
+      Tags:
+        - Key: Name
+          Value: sg-alb
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  SGApp:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow ALB to EC2; outbound to RDS, S3 and AWS APIs
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourceSecurityGroupId: !Ref SGALB
+          Description: Only ALB may reach Apache
+      Tags:
+        - Key: Name
+          Value: sg-app
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+  SGRDS:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow only EC2 (sg-app) to MySQL
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !Ref SGApp
+          Description: Only application servers may reach MySQL
+      Tags:
+        - Key: Name
+          Value: sg-rds
+        - Key: Project
+          Value: php-student-app
+        - Key: Environment
+          Value: !Ref Environment
+
+Outputs:
+  VpcId:
+    Description: VPC ID
+    Value: !Ref VPC
+    Export:
+      Name: !Sub '${AWS::StackName}-VpcId'
+  PublicSubnet1Id:
+    Description: Public subnet in AZ 1
+    Value: !Ref PublicSubnet1
+    Export:
+      Name: !Sub '${AWS::StackName}-PublicSubnet1Id'
+  PublicSubnet2Id:
+    Description: Public subnet in AZ 2
+    Value: !Ref PublicSubnet2
+    Export:
+      Name: !Sub '${AWS::StackName}-PublicSubnet2Id'
+  PrivateSubnet1Id:
+    Description: Private subnet in AZ 1
+    Value: !Ref PrivateSubnet1
+    Export:
+      Name: !Sub '${AWS::StackName}-PrivateSubnet1Id'
+  PrivateSubnet2Id:
+    Description: Private subnet in AZ 2
+    Value: !Ref PrivateSubnet2
+    Export:
+      Name: !Sub '${AWS::StackName}-PrivateSubnet2Id'
+  SGALBId:
+    Description: ALB security group ID
+    Value: !Ref SGALB
+    Export:
+      Name: !Sub '${AWS::StackName}-SGALBId'
+  SGAppId:
+    Description: EC2 application security group ID
+    Value: !Ref SGApp
+    Export:
+      Name: !Sub '${AWS::StackName}-SGAppId'
+  SGRDSId:
+    Description: RDS security group ID
+    Value: !Ref SGRDS
+    Export:
+      Name: !Sub '${AWS::StackName}-SGRDSId'
+  AZ1:
+    Description: First availability zone
+    Value: !Select [0, !GetAZs '']
+  AZ2:
+    Description: Second availability zone
+    Value: !Select [1, !GetAZs '']
