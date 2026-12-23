@@ -11,6 +11,16 @@ Parameters:
     AllowedValues: [dev, staging, prod]
     Description: Environment tag value applied to all resources
 
+  AZ1:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: ap-south-1a
+    Description: First availability zone (must be valid for the chosen region)
+
+  AZ2:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: ap-south-1b
+    Description: Second availability zone (different from AZ1)
+
   VpcCidr:
     Type: String
     Default: 10.0.0.0/16
@@ -74,7 +84,7 @@ Resources:
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref VPC
-      AvailabilityZone: !Select [0, !GetAZs '']
+      AvailabilityZone: !Ref AZ1
       CidrBlock: !Ref PublicSubnet1Cidr
       MapPublicIpOnLaunch: true
       Tags:
@@ -91,7 +101,7 @@ Resources:
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref VPC
-      AvailabilityZone: !Select [1, !GetAZs '']
+      AvailabilityZone: !Ref AZ2
       CidrBlock: !Ref PublicSubnet2Cidr
       MapPublicIpOnLaunch: true
       Tags:
@@ -108,7 +118,7 @@ Resources:
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref VPC
-      AvailabilityZone: !Select [0, !GetAZs '']
+      AvailabilityZone: !Ref AZ1
       CidrBlock: !Ref PrivateSubnet1Cidr
       MapPublicIpOnLaunch: false
       Tags:
@@ -125,7 +135,7 @@ Resources:
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref VPC
-      AvailabilityZone: !Select [1, !GetAZs '']
+      AvailabilityZone: !Ref AZ2
       CidrBlock: !Ref PrivateSubnet2Cidr
       MapPublicIpOnLaunch: false
       Tags:
@@ -414,7 +424,7 @@ Outputs:
       Name: !Sub '${AWS::StackName}-SGRDSId'
   AZ1:
     Description: First availability zone
-    Value: !Select [0, !GetAZs '']
+    Value: !Ref AZ1
   AZ2:
     Description: Second availability zone
-    Value: !Select [1, !GetAZs '']
+    Value: !Ref AZ2
