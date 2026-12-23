@@ -29,6 +29,26 @@ try {
     $bucket = (@($o2 | Where-Object { $_.OutputKey -eq 'BucketName' })[0]).OutputValue
 } catch {}
 
+# The S3 bucket has versioning enabled: CFN cannot delete a bucket that still
+# has object versions or delete markers, so empty it BEFORE deleting Phase 2.
+if ($bucket) {
+    $exists = aws s3api head-bucket --bucket $bucket --region $Region 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        $versions = aws s3api list-object-versions --bucket $bucket --region $Region --output json | ConvertFrom-Json
+        $objects = @()
+        foreach ($v in $versions.Versions) { $objects += @{ Key = $v.Key; VersionId = $v.VersionId } }
+        foreach ($m in $versions.DeleteMarkers) { $objects += @{ Key = $m.Key; VersionId = $m.VersionId } }
+        if ($objects.Count -gt 0) {
+            Write-Host "Deleting $($objects.Count) object versions from $bucket..." -ForegroundColor Yellow
+            $json = @{ Objects = $objects; Quiet = $true } | ConvertTo-Json -Depth 5 -Compress
+            $tmp = Join-Path $env:TEMP 'php-app-s3-delete-versions.json'
+            [System.IO.File]::WriteAllText($tmp, $json)
+            aws s3api delete-objects --bucket $bucket --delete "file://$tmp" --region $Region
+            Remove-Item -Force $tmp
+        }
+    }
+}
+
 foreach ($stack in $stacks) {
     $status = aws cloudformation describe-stacks --stack-name $stack --region $Region --query 'Stacks[0].StackStatus' --output text 2>$null
     if ($LASTEXITCODE -eq 0 -and $status -ne 'DELETE_COMPLETE') {
@@ -42,14 +62,5 @@ foreach ($stack in $stacks) {
 
 # SecureString parameter is created outside CloudFormation
 aws ssm delete-parameter --name /php-student-app/db/password --region $Region 2>$null
-
-# CloudFormation deletes empty buckets; clean up any leftover versions/objects
-if ($bucket) {
-    $exists = aws s3api head-bucket --bucket $bucket --region $Region 2>$null
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "Emptying remaining objects in $bucket..." -ForegroundColor Yellow
-        aws s3 rb "s3://$bucket" --force --region $Region
-    }
-}
 
 Write-Host 'Cleanup finished. Verify with docs/07-errors-cost-cleanup.md.' -ForegroundColor Cyan
