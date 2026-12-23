@@ -1,0 +1,12 @@
+# Local secrets / env files (never commit credentials)
+.env
+*.pem
+*.key
+secrets/
+
+# PHP / editor artifacts
+vendor/
+*.log
+.idea/
+.vscode/
+.DS_Store
