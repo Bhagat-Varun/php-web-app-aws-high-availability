@@ -31,7 +31,7 @@ Full diagram and service explanation: [`docs/01-architecture.md`](docs/01-archit
 | Phase | Scope | Status | Docs |
 | --- | --- | --- | --- |
 | **1** | Architecture, VPC, subnets, routing, NAT, S3 endpoint, security groups | ✅ Built & verified in AWS | [01-architecture.md](docs/01-architecture.md), [02-vpc-and-networking.md](docs/02-vpc-and-networking.md) |
-| 2 | RDS MySQL Multi-AZ, DB schema, SSM secrets, IAM role & S3 bucket | ⏳ Awaiting confirmation | — |
+| 2 | RDS MySQL Multi-AZ, DB schema, SSM secrets, IAM role & S3 bucket | ✅ Built & verified in AWS | [03-database-iam-s3.md](docs/03-database-iam-s3.md) |
 | 3 | Launch Template, user data, PHP application code, ASG | ⏳ Awaiting confirmation | — |
 | 4 | Application Load Balancer, target group, health checks, listeners | ⏳ Awaiting confirmation | — |
 | 5 | Tests: load balancing, auto scaling, failover, session persistence | ⏳ Awaiting confirmation | — |
@@ -44,8 +44,8 @@ docs/          Console setup guides, one file per phase, in exact order
 diagrams/      Architecture diagram (Mermaid source + SVG)
 infra/         CloudFormation templates (optional 1-click / verification)
 app/           PHP application source code (added in Phase 3)
-db/            SQL schema & session table (added in Phase 2)
-scripts/       EC2 user data / bootstrap scripts (added in Phase 3)
+db/            SQL schema & shared session table
+scripts/       Helper scripts (SSM secrets, EC2 user data in Phase 3)
 tests/         Verification and load/failover test scripts
 ```
 
