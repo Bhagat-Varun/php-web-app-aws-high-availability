@@ -33,7 +33,7 @@ Full diagram and service explanation: [`docs/01-architecture.md`](docs/01-archit
 | **1** | Architecture, VPC, subnets, routing, NAT, S3 endpoint, security groups | ✅ Built & verified in AWS | [01-architecture.md](docs/01-architecture.md), [02-vpc-and-networking.md](docs/02-vpc-and-networking.md) |
 | 2 | RDS MySQL Multi-AZ, DB schema, SSM secrets, IAM role & S3 bucket | ✅ Built & verified in AWS | [03-database-iam-s3.md](docs/03-database-iam-s3.md) |
 | 3 | Launch Template, user data, PHP application code, ASG | ✅ Built & verified in AWS | [04-launch-template-asg.md](docs/04-launch-template-asg.md) |
-| 4 | Application Load Balancer, target group, health checks, listeners | ⏳ Awaiting confirmation | — |
+| 4 | Application Load Balancer, target group, health checks, listeners | ✅ Built & verified in AWS | [05-load-balancer.md](docs/05-load-balancer.md) |
 | 5 | Tests: load balancing, auto scaling, failover, session persistence | ⏳ Awaiting confirmation | — |
 | 6 | Common errors, cost estimate, full resource cleanup, project report & interview questions | ⏳ Awaiting confirmation | — |
 
