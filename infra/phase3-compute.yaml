@@ -1,0 +1,135 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Phase 3 - Compute layer for the Highly Available PHP Student App:
+  Launch Template (AL2023, IMDSv2, IAM role, user data) and Auto Scaling Group
+  (min 2 / desired 2 / max 4 across 2 private subnets) with CPU target tracking.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  PrivateSubnet1Id:
+    Type: AWS::EC2::Subnet::Id
+  PrivateSubnet2Id:
+    Type: AWS::EC2::Subnet::Id
+  SGAppId:
+    Type: AWS::EC2::SecurityGroup::Id
+  InstanceProfileName:
+    Type: String
+    Description: IAM Instance Profile from Phase 2 (php-app-instance-profile)
+  BucketName:
+    Type: String
+    Description: S3 bucket from Phase 2 (used by user data / app)
+  ParameterPrefix:
+    Type: String
+    Default: /php-student-app
+  LatestAL2023AMI:
+    Type: 'AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>'
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  InstanceType:
+    Type: String
+    Default: t3.micro
+  MinSize:
+    Type: Number
+    Default: 2
+  DesiredCapacity:
+    Type: Number
+    Default: 2
+  MaxSize:
+    Type: Number
+    Default: 4
+  TargetCPU:
+    Type: Number
+    Default: 60
+
+Resources:
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: php-app-lt
+      LaunchTemplateData:
+        ImageId: !Ref LatestAL2023AMI
+        InstanceType: !Ref InstanceType
+        SecurityGroupIds:
+          - !Ref SGAppId
+        IamInstanceProfile:
+          Name: !Ref InstanceProfileName
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 8
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: true
+        # Small bootstrap keeps Launch Template user data under the 16 KB EC2
+        # limit. The full script is rendered and uploaded to the private bucket
+        # by scripts/upload-app.ps1 and fetched using the EC2 IAM role.
+        UserData: !Base64
+          Fn::Sub: |
+            #!/bin/bash
+            set -euo pipefail
+            mkdir -p /var/log/php-app
+            exec > >(tee -a /var/log/php-app-user-data.log) 2>&1
+            command -v aws >/dev/null 2>&1 || dnf install -y awscli
+            aws s3 cp "s3://${BucketName}/scripts/user-data.sh" /tmp/app-user-data.sh --region "${AWS::Region}"
+            bash /tmp/app-user-data.sh
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - Key: Name
+                Value: php-app-instance
+              - Key: Project
+                Value: php-student-app
+              - Key: Environment
+                Value: prod
+              - Key: ManagedBy
+                Value: !Ref 'AWS::StackName'
+
+  ASG:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      AutoScalingGroupName: php-app-asg
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      MinSize: !Ref MinSize
+      MaxSize: !Ref MaxSize
+      DesiredCapacity: !Ref DesiredCapacity
+      VPCZoneIdentifier:
+        - !Ref PrivateSubnet1Id
+        - !Ref PrivateSubnet2Id
+      HealthCheckType: EC2
+      HealthCheckGracePeriod: 240
+      Cooldown: 180
+      Tags:
+        - Key: Name
+          Value: php-app-instance
+          PropagateAtLaunch: true
+        - Key: Project
+          Value: php-student-app
+          PropagateAtLaunch: true
+        - Key: Environment
+          Value: prod
+          PropagateAtLaunch: true
+
+  CPUScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref ASG
+      PolicyName: cpu-target-60
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        TargetValue: !Ref TargetCPU
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ASGAverageCPUUtilization
+
+Outputs:
+  LaunchTemplateId:
+    Description: EC2 Launch Template ID
+    Value: !Ref LaunchTemplate
+  ASGName:
+    Description: Auto Scaling Group name
+    Value: !Ref ASG
