@@ -33,12 +33,20 @@ function Get-AsgIds {
 }
 function Invoke-Ssm([string[]]$Ids, [string]$Command) {
     if (-not $Ids -or $Ids.Count -eq 0) { return }
-    $sid = aws ssm send-command --document-name 'AWS-RunShellScript' --instance-ids $Ids `
-        --parameters "commands=$Command" --region $Region --query 'Command.CommandId' --output text
+    # Send per instance: a freshly launched instance not yet registered with SSM
+    # would otherwise fail the entire batch with InvalidInstanceId.
     foreach ($id in $Ids) {
+        $sid = ''
+        for ($attempt = 0; $attempt -lt 12; $attempt++) {
+            $sid = aws ssm send-command --document-name 'AWS-RunShellScript' --instance-ids $id `
+                --parameters "commands=$Command" --region $Region --query 'Command.CommandId' --output text 2>$null
+            if ($LASTEXITCODE -eq 0 -and $sid -match '^[a-f0-9-]+$') { break }
+            Start-Sleep -Seconds 10
+        }
+        if ($sid -notmatch '^[a-f0-9-]+$') { Write-Host "[WARN] SSM command could not be sent to $id" -ForegroundColor Yellow; continue }
         for ($i = 0; $i -lt 30; $i++) {
-            $r = aws ssm get-command-invocation --command-id $sid --instance-id $id --region $Region --output json | ConvertFrom-Json
-            if ($r.Status -notin @('Pending', 'InProgress')) { break }
+            $r = aws ssm get-command-invocation --command-id $sid --instance-id $id --region $Region --output json 2>$null | ConvertFrom-Json
+            if ($r -and $r.Status -notin @('Pending', 'InProgress')) { break }
             Start-Sleep -Seconds 3
         }
     }

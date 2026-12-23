@@ -22,6 +22,7 @@
 | 16 | SSM `GetParameter` returns `ParameterNotFound` at boot | Parameter name typo or IAM `ssm:GetParameter` resource ARN mismatch | Exact names under `/php-student-app/*`; IAM resource `arn:aws:ssm:<region>:<acct>:parameter/php-student-app/*` |
 | 17 | `kms:Decrypt` AccessDenied on DB password | Role cannot decrypt the `alias/aws/ssm` SecureString | Allow `kms:Decrypt` with condition `kms:ViaService = ssm.<region>.amazonaws.com` |
 | 18 | Direct `curl http://<EC2-private-IP>/` times out | **Expected!** `sg-app` allows inbound :80 only from `sg-alb` | Test through the ALB DNS name only |
+| 19 | SSM `InvalidInstanceId: Instances not in a valid state` right after scale-out | New EC2 instance has not registered with SSM Agent yet (~1–2 min) | Retry `send-command` per instance with backoff (implemented in `tests/phase5-run-all.ps1`) |
 
 ## 2. Estimated monthly cost — `ap-south-1` (Mumbai), On-Demand, 24×7
 
